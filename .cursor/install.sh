@@ -66,4 +66,22 @@ sudo apt-get install -y \
   xz-utils \
   zlib1g:i386
 
+# Provide the aarch64 kernel/u-boot cross toolchain system-wide.
+#
+# utils.sh looks for it at /opt/toolchains/... first and otherwise falls back to
+# cloning it under ./prebuilts and putting a *relative* path on $PATH. That
+# relative entry breaks as soon as a build script cd's into its source tree
+# (e.g. build_kernel.sh runs `cd rg351` before `make`), which makes ccache fail
+# with "Could not find compiler aarch64-linux-gnu-gcc in PATH". Installing it at
+# the absolute /opt path makes $PATH independent of the current directory.
+TOOLCHAIN_NAME="gcc-linaro-6.3.1-2017.05-x86_64_aarch64-linux-gnu"
+TOOLCHAIN_DIR="/opt/toolchains/${TOOLCHAIN_NAME}"
+if [ ! -x "${TOOLCHAIN_DIR}/bin/aarch64-linux-gnu-gcc" ]; then
+  sudo mkdir -p /opt/toolchains
+  sudo git clone --depth=1 \
+    "https://github.com/christianhaitian/${TOOLCHAIN_NAME}.git" \
+    "${TOOLCHAIN_DIR}"
+fi
+
 echo "dArkOS host build toolchain is ready."
+echo "aarch64 cross gcc: $(${TOOLCHAIN_DIR}/bin/aarch64-linux-gnu-gcc --version | head -1)"
