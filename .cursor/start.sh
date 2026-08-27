@@ -38,3 +38,27 @@ done
 
 echo "Registered qemu-user binfmt handlers:"
 ls /proc/sys/fs/binfmt_misc/ | grep -E '^qemu-' || echo "  (none found)"
+
+# Launch the apt package cache (apt-cacher-ng) without systemd.
+#
+# prepare.sh starts this with `systemctl enable --now apt-cacher-ng`, which is a
+# no-op here (no systemd as PID 1). Starting the daemon directly means a build
+# can run with the default ENABLE_CACHE=y: prepare.sh's systemctl calls fail
+# harmlessly while this already-running daemon serves the 127.0.0.1:3142 proxy.
+# Idempotent: skips launch if it is already running.
+if command -v apt-cacher-ng >/dev/null 2>&1; then
+  if pgrep -x apt-cacher-ng >/dev/null 2>&1; then
+    echo "apt-cacher-ng already running on 127.0.0.1:3142."
+  else
+    sudo install -d -o apt-cacher-ng -g apt-cacher-ng /run/apt-cacher-ng \
+      /var/cache/apt-cacher-ng /var/log/apt-cacher-ng
+    sudo -u apt-cacher-ng /usr/sbin/apt-cacher-ng -c /etc/apt-cacher-ng \
+      foreground=0 pidfile=/run/apt-cacher-ng/pid || true
+    sleep 1
+    if pgrep -x apt-cacher-ng >/dev/null 2>&1; then
+      echo "apt-cacher-ng started on 127.0.0.1:3142."
+    else
+      echo "apt-cacher-ng failed to start; build with ENABLE_CACHE=n." >&2
+    fi
+  fi
+fi

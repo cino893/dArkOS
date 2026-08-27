@@ -29,7 +29,11 @@ sudo apt-get update
 
 # Host-side build toolchain. qemu-user-static + binfmt-support + debootstrap are
 # the cross-arch bootstrap/emulation stack; the rest mirror prepare.sh.
+# apt-cacher-ng is the Debian package cache used by the ENABLE_CACHE=y build path
+# (see below); installing it here lets `make <device>` run with its default
+# ENABLE_CACHE=y instead of ENABLE_CACHE=n.
 sudo apt-get install -y \
+  apt-cacher-ng \
   bc \
   binfmt-support \
   bison \
@@ -81,6 +85,23 @@ if [ ! -x "${TOOLCHAIN_DIR}/bin/aarch64-linux-gnu-gcc" ]; then
   sudo git clone --depth=1 \
     "https://github.com/christianhaitian/${TOOLCHAIN_NAME}.git" \
     "${TOOLCHAIN_DIR}"
+fi
+
+# Configure the apt package cache (apt-cacher-ng).
+#
+# prepare.sh's ENABLE_CACHE=y path expects apt-cacher-ng reachable on
+# 127.0.0.1:3142 and applies these same tweaks, but it (re)starts the service
+# with systemctl, which does nothing on a Cloud Agent VM (no systemd as PID 1).
+# We apply the config here and actually launch the daemon in start.sh, so a
+# build can use ENABLE_CACHE=y and the emulated apt installs (~145 packages plus
+# dependencies) are served from the local cache on repeat builds instead of
+# re-downloading from deb.debian.org.
+if [ -f /etc/apt-cacher-ng/acng.conf ]; then
+  # Allow proxying to any upstream port, tolerate busy mirrors, and re-download
+  # whole files rather than erroring on a changed range (mirror prepare.sh).
+  sudo sed -i "/^# *AllowUserPorts:/c\AllowUserPorts: 0" /etc/apt-cacher-ng/acng.conf
+  sudo sed -i "/^# *DlMaxRetries: /c\DlMaxRetries: 50000" /etc/apt-cacher-ng/acng.conf
+  sudo sed -i "/^# *VfileUseRangeOps: /c\VfileUseRangeOps: 0" /etc/apt-cacher-ng/acng.conf
 fi
 
 echo "dArkOS host build toolchain is ready."
